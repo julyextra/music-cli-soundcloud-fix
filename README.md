@@ -26,3 +26,5 @@
 4. В плеере нажимай **G**, пока сверху не появится `g:hd`.
 
 Windows Terminal поддерживает графику Sixel начиная с версии 1.22. Если плеер показывает `g:hd>pixel`, терминал не подтвердил графический режим HD. [Заметки к выпуску Windows Terminal 1.22](https://github.com/microsoft/terminal/discussions/18516)
+
+![Демонстрация HD-обложек в Windows Terminal](assets/hd-covers-demo.gif)
