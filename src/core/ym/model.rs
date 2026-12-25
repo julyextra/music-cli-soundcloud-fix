@@ -116,6 +116,7 @@ impl YmTrackItem {
                 headers: Vec::new(),
                 cover_url: self.cover_url.clone(),
             },
+            cover_url: None,
             file_name: format!("ym-{}.{ext}", self.id),
             title: self.title.clone(),
             artist: self.artist.clone(),

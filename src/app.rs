@@ -668,6 +668,7 @@ impl App {
                 .try_send(ArtRequest {
                     track_id: tid,
                     source: meta.source.clone(),
+                    cover_url: meta.cover_url.clone(),
                 })
                 .is_ok()
         {
@@ -1122,6 +1123,7 @@ impl App {
                             station_name: st.name.clone(),
                             station_uuid: Some(st.uuid.clone()),
                         },
+                        cover_url: None,
                         file_name: st.name.clone(),
                         title: st.name.clone(),
                         artist: format!("RADIO · {}", st.country),

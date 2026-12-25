@@ -240,9 +240,14 @@ impl TrackDecoder {
         let duration_ms = if is_live {
             None
         } else {
-            track
-                .num_frames
-                .map(|n| (n as u128 * 1000 / src_rate as u128) as u64)
+            playable
+                .duration_override_ms
+                .filter(|&duration| duration > 0)
+                .or_else(|| {
+                    track
+                        .num_frames
+                        .map(|n| (n as u128 * 1000 / src_rate as u128) as u64)
+                })
                 .or(playable.duration_ms)
         };
 
@@ -597,6 +602,33 @@ mod tests {
     use super::*;
     use crate::core::library::{inspect_file, is_supported_audio};
     use std::collections::HashMap;
+
+    #[test]
+    fn cached_soundcloud_fragments_use_full_duration_and_seek_past_first_segment() {
+        let fixture = crate::core::library::tests::TestLibrary::new();
+        let path = fixture.file(
+            "soundcloud.m4a",
+            include_bytes!("../../../tests/fixtures/download/fragmented-silence.m4a"),
+        );
+        let item = crate::core::sc::api::parse_track(&serde_json::json!({
+            "id": 123,
+            "title": "AAC silence",
+            "full_duration": 23_064
+        }))
+        .unwrap();
+        let (meta, playable) = item.to_cached_playback(path, "m4a".into(), "aac".into());
+
+        let ordinary = TrackDecoder::open(&Playable::from(&meta), 16_000, 1, None).unwrap();
+        assert_eq!(ordinary.capabilities().duration_ms, Some(10_048));
+
+        let mut decoder = TrackDecoder::open(&playable, 16_000, 1, None).unwrap();
+        assert_eq!(decoder.capabilities().duration_ms, Some(23_064));
+        assert_eq!(decoder.seek_ms(15_000).unwrap(), 15_000);
+        assert!(matches!(
+            decoder.next_block(1),
+            DecodeStep::Block(block) if block.start_ms == 15_000 && block.valid_frames > 0
+        ));
+    }
 
     #[test]
     fn decode_and_seek_real_library_tracks() {

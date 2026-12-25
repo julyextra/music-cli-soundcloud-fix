@@ -95,6 +95,7 @@ impl VkTrackItem {
                 headers,
                 cover_url: self.cover_url.clone(),
             },
+            cover_url: None,
             file_name: format!("vk_{}_{}.{}", self.owner_id, self.audio_id, ext),
             title,
             artist,

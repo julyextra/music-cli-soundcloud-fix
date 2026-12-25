@@ -853,6 +853,7 @@ pub(crate) mod tests {
             title: "Test".into(),
             artist: String::new(),
             duration_ms: None,
+            duration_override_ms: None,
             source: TrackSource::HttpVod {
                 url: server.url.clone(),
                 ext: "m4a".into(),

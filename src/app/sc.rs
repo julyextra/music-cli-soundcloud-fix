@@ -608,8 +608,7 @@ impl App {
                             self.send_playable(&entry, playable, intent);
                         }
                         Ok(ResolvedScAudio::CachedFile { path, ext, codec }) => {
-                            let meta = item.to_cached_meta(path, ext, codec);
-                            let playable = Playable::from(&meta);
+                            let (meta, playable) = item.to_cached_playback(path, ext, codec);
                             self.pending_stream_meta = Some(meta);
                             self.send_playable(&entry, playable, intent);
                         }

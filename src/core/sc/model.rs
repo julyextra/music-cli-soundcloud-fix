@@ -1,5 +1,5 @@
 use crate::core::diagnostics::redact;
-use crate::core::types::{TrackId, TrackMeta, TrackSource};
+use crate::core::types::{Playable, TrackId, TrackMeta, TrackSource};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -90,6 +90,7 @@ impl ScTrackItem {
                 headers: Vec::new(),
                 cover_url: self.artwork_url.clone(),
             },
+            cover_url: None,
             file_name: format!("sc-{}.{ext}", self.id),
             title: self.title.clone(),
             artist: self.artist.clone(),
@@ -112,11 +113,17 @@ impl ScTrackItem {
         }
     }
 
-    pub fn to_cached_meta(&self, path: PathBuf, ext: String, codec: String) -> TrackMeta {
+    pub fn to_cached_playback(
+        &self,
+        path: PathBuf,
+        ext: String,
+        codec: String,
+    ) -> (TrackMeta, Playable) {
         let haystack = format!("{} {} soundcloud", self.title, self.artist).to_lowercase();
-        TrackMeta {
+        let meta = TrackMeta {
             id: self.track_id(),
             source: TrackSource::Local(path),
+            cover_url: self.artwork_url.clone(),
             file_name: format!("sc-{}.{ext}", self.id),
             title: self.title.clone(),
             artist: self.artist.clone(),
@@ -136,7 +143,13 @@ impl ScTrackItem {
             mtime_secs: 0,
             first_seen_secs: 0,
             search_haystack: haystack,
+        };
+        let mut playable = Playable::from(&meta);
+        if meta.container == "m4a" {
+            // Concatenated HLS fragments can report only the first segment's duration.
+            playable.duration_override_ms = meta.duration_ms;
         }
+        (meta, playable)
     }
 }
 

@@ -2,6 +2,10 @@
   <img src="assets/banner.svg" alt="music-cli — Hi-Res Terminal Audio Player in Rust" width="100%" />
 </p>
 
+> **Это форк [noobsera13-hash/music-cli](https://github.com/noobsera13-hash/music-cli) на базе `v0.5.0`.**
+> В этой сборке исправлены обложки и длительность SoundCloud, а также определение цветной Windows-консоли.
+> [Скачать сборку форка](https://github.com/julyextra/music-cli/releases/latest) · [Инструкция для Windows](docs/FORK-WINDOWS.md)
+
 <p align="center">
   <a href="https://github.com/noobsera13-hash/music-cli/releases/latest">
     <img src="https://img.shields.io/github/v/release/noobsera13-hash/music-cli?style=for-the-badge&logo=github&color=3FE0A8&labelColor=0D1117" alt="Latest Release" />
@@ -35,9 +39,9 @@
 </p>
 
 <p align="center">
-  <a href="#официальные-сборки"><b>Скачать</b></a> ·
+  <a href="https://github.com/julyextra/music-cli/releases/latest"><b>Скачать</b></a> ·
   <a href="#возможности"><b>Возможности</b></a> ·
-  <a href="#установка"><b>Установка</b></a> ·
+  <a href="docs/FORK-WINDOWS.md"><b>Установка форка</b></a> ·
   <a href="#android"><b>Android</b></a> ·
   <a href="#основные-клавиши"><b>Клавиши</b></a> ·
   <a href="docs/APPEARANCE.md"><b>Настройка вида</b></a> ·
@@ -100,7 +104,7 @@
 
 ---
 
-## Официальные сборки
+## Официальные сборки оригинала
 
 > [!TIP]
 > Все официальные бинарники собираются автоматически в GitHub Actions и публикуются с контрольными суммами `SHA256SUMS` на странице [GitHub Releases](https://github.com/noobsera13-hash/music-cli/releases/latest).
@@ -128,7 +132,7 @@
 
 ---
 
-## Установка
+## Установка оригинала
 
 ### Windows (PowerShell)
 

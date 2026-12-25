@@ -438,6 +438,7 @@ impl CoverTexture {
 pub struct ArtRequest {
     pub track_id: TrackId,
     pub source: TrackSource,
+    pub cover_url: Option<String>,
 }
 
 pub struct ArtLoaded {
@@ -457,7 +458,7 @@ pub fn spawn_art_worker() -> (Sender<ArtRequest>, Receiver<ArtLoaded>) {
                 while let Ok(newer) = req_rx.try_recv() {
                     req = newer;
                 }
-                let (tex, art_file) = load_cover_for_source(req.track_id, &req.source);
+                let (tex, art_file) = load_cover_for_source(&req);
                 let _ = res_tx.send(ArtLoaded {
                     track_id: req.track_id,
                     texture: Arc::new(tex),
@@ -470,14 +471,15 @@ pub fn spawn_art_worker() -> (Sender<ArtRequest>, Receiver<ArtLoaded>) {
     (req_tx, res_rx)
 }
 
-fn load_cover_for_source(
-    track_id: TrackId,
-    source: &TrackSource,
-) -> (CoverTexture, Option<PathBuf>) {
-    let loaded = match source {
-        TrackSource::Local(path) => {
-            load_embedded_picture(path).or_else(|| load_folder_picture(path))
-        }
+fn load_cover_for_source(req: &ArtRequest) -> (CoverTexture, Option<PathBuf>) {
+    let track_id = req.track_id;
+    let loaded = match &req.source {
+        TrackSource::Local(path) => req
+            .cover_url
+            .as_deref()
+            .and_then(load_http_picture)
+            .or_else(|| load_embedded_picture(path))
+            .or_else(|| load_folder_picture(path)),
         TrackSource::HttpVod {
             cover_url: Some(url),
             ..

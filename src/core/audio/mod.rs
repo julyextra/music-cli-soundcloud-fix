@@ -1492,6 +1492,7 @@ mod tests {
                         title: "fixture".into(),
                         artist: String::new(),
                         duration_ms: Some(2000),
+                        duration_override_ms: None,
                     },
                     autoplay,
                     resume_ms: Some(1200),
@@ -1603,6 +1604,7 @@ mod tests {
             title: "Fixture Radio".into(),
             artist: String::new(),
             duration_ms: None,
+            duration_override_ms: None,
         };
         (radio, ready_rx, release, worker)
     }
@@ -1716,6 +1718,7 @@ mod tests {
                 title: "fixture".into(),
                 artist: String::new(),
                 duration_ms: Some(2000),
+                duration_override_ms: None,
             };
             let format = OutputFormatInfo {
                 device_name: "New output".into(),

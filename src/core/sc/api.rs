@@ -979,6 +979,16 @@ mod tests {
             Some("https://i1.sndcdn.com/art-t500x500.jpg")
         );
 
+        let cached_path = PathBuf::from("sc-987654.m4a");
+        let (cached, playable) =
+            track.to_cached_playback(cached_path.clone(), "m4a".into(), "aac".into());
+        assert_eq!(playable.duration_override_ms, Some(215_000));
+        assert_eq!(cached.cover_url, track.artwork_url);
+        assert!(matches!(
+            cached.source,
+            crate::core::types::TrackSource::Local(path) if path == cached_path
+        ));
+
         let raw_pl = serde_json::json!({
             "id": 555,
             "title": "Late Night Mix",

@@ -292,6 +292,7 @@ impl App {
         let meta = TrackMeta {
             id: entry.track_id,
             source,
+            cover_url: None,
             file_name: item.title.clone(),
             title: item.title,
             artist: item.artist,

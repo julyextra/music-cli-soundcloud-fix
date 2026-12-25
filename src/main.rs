@@ -50,7 +50,7 @@ impl Drop for TerminalSession {
 enum Action {
     Play {
         paths: Vec<PathBuf>,
-        compatibility: bool,
+        compatibility: Option<bool>,
     },
     Help,
     Version,
@@ -70,7 +70,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Action {
         }
     }
     let mut paths = Vec::new();
-    let mut compatibility = false;
+    let mut compatibility = None;
     let mut positional = false;
     for arg in args {
         if !positional {
@@ -80,7 +80,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Action {
                     continue;
                 }
                 Some("--ascii" | "--compatibility") => {
-                    compatibility = true;
+                    compatibility = Some(true);
+                    continue;
+                }
+                Some("--color") => {
+                    compatibility = Some(false);
                     continue;
                 }
                 _ => {}
@@ -91,6 +95,30 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Action {
     Action::Play {
         paths,
         compatibility,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn color_flag_overrides_ascii_and_respects_the_argument_separator() {
+        let parse = |args: &[&str]| parse_args(args.iter().copied().map(OsString::from));
+        assert_eq!(
+            parse(&["--ascii", "--color", "--", "--ascii"]),
+            Action::Play {
+                paths: vec![PathBuf::from("--ascii")],
+                compatibility: Some(false),
+            },
+        );
+        assert_eq!(
+            parse(&["--color", "--ascii"]),
+            Action::Play {
+                paths: Vec::new(),
+                compatibility: Some(true),
+            },
+        );
     }
 }
 
@@ -105,7 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match parse_args(std::env::args_os().skip(1)) {
         Action::Version => println!("music-cli {}", env!("CARGO_PKG_VERSION")),
         Action::Help => println!(
-            "music [--ascii] [--] [PATH ...]\n  --ascii        Compatibility mode for this run\n  --cache-info   Show data and cache paths and sizes\n  --clear-cache  Remove library and lyrics caches\n  --version      Print the version"
+            "music [--ascii | --color] [--] [PATH ...]\n  --ascii        Compatibility mode for this run\n  --color        Skip automatic ASCII compatibility for this run\n  --cache-info   Show data and cache paths and sizes\n  --clear-cache  Remove library and lyrics caches\n  --version      Print the version"
         ),
         Action::CacheInfo => cache::print_info()?,
         Action::ClearCache => cache::clear()?,
@@ -117,8 +145,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn run(paths: Vec<PathBuf>, compatibility: bool) -> io::Result<()> {
-    let compatibility = compatibility || ui::appearance::auto_compatibility();
+fn run(paths: Vec<PathBuf>, compatibility: Option<bool>) -> io::Result<()> {
+    if compatibility == Some(false) {
+        crossterm::style::force_color_output(true);
+    }
+    let compatibility = compatibility.unwrap_or_else(ui::appearance::auto_compatibility);
     let _encoding = ui::appearance::ConsoleEncoding::utf8();
     enable_raw_mode()?;
     let mut session = TerminalSession::default();

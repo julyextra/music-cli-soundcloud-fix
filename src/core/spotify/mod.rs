@@ -66,6 +66,7 @@ impl SpTrack {
                 uri: self.uri.clone(),
                 cover_url: self.cover_url.clone(),
             },
+            cover_url: None,
             file_name: self.uri.clone(),
             title,
             artist,

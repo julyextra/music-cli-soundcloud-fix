@@ -7,17 +7,19 @@ pub fn auto_compatibility() -> bool {
 }
 
 pub fn compatibility_reason() -> Option<&'static str> {
-    if std::env::var_os("NO_COLOR").is_some() {
-        return Some("задана переменная NO_COLOR");
-    }
+    let no_color = std::env::var_os("NO_COLOR").is_some();
     let term = std::env::var("TERM").unwrap_or_default();
-    if matches!(
-        term.as_str(),
-        "linux" | "dumb" | "vt100" | "vt220" | "cons25"
-    ) {
-        return Some("базовый терминал (TERM)");
+    let windows_console = cfg!(windows) && io::stdout().is_terminal();
+    let modern_windows = windows_console && !no_color && windows_console_supports_color();
+    compatibility_reason_for(no_color, &term, windows_console, modern_windows)
+}
+
+fn windows_console_supports_color() -> bool {
+    #[cfg(windows)]
+    if crossterm::ansi_support::supports_ansi() {
+        return true;
     }
-    let modern_windows = [
+    [
         "WT_SESSION",
         "TERM_PROGRAM",
         "ConEmuANSI",
@@ -30,9 +32,24 @@ pub fn compatibility_reason() -> Option<&'static str> {
         "COLORTERM",
     ]
     .iter()
-    .any(|name| std::env::var_os(name).is_some());
-    if cfg!(windows) && io::stdout().is_terminal() && !modern_windows && !term.starts_with("xterm")
+    .any(|name| std::env::var_os(name).is_some())
+}
+
+fn compatibility_reason_for(
+    no_color: bool,
+    term: &str,
+    windows_console: bool,
+    modern_windows: bool,
+) -> Option<&'static str> {
+    if no_color {
+        return Some("задана переменная NO_COLOR");
+    }
+    if matches!(term, "linux" | "vt100" | "vt220" | "cons25")
+        || (term == "dumb" && !modern_windows)
     {
+        return Some("базовый терминал (TERM)");
+    }
+    if windows_console && !modern_windows && !term.starts_with("xterm") {
         return Some("старый Windows conhost/cmd (запусти через Windows Terminal)");
     }
     None
@@ -153,6 +170,15 @@ impl Drop for ConsoleEncoding {
 mod tests {
     use super::*;
     use ratatui::layout::Rect;
+
+    #[test]
+    fn windows_console_color_support_takes_precedence_over_a_missing_or_dumb_term() {
+        assert_eq!(compatibility_reason_for(false, "", true, true), None);
+        assert_eq!(compatibility_reason_for(false, "dumb", true, true), None);
+        assert!(compatibility_reason_for(false, "", true, false).is_some());
+        assert!(compatibility_reason_for(false, "dumb", false, false).is_some());
+        assert!(compatibility_reason_for(true, "", true, true).is_some());
+    }
 
     #[test]
     fn compatibility_replaces_ui_symbols_and_keeps_wide_graphemes() {

@@ -653,6 +653,7 @@ fn inspect_cached(
     Some(TrackMeta {
         id: stable_track_id(path),
         source: TrackSource::Local(path.to_path_buf()),
+        cover_url: None,
         file_name,
         title,
         artist,

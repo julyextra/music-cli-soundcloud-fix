@@ -97,6 +97,8 @@ impl std::fmt::Debug for RadioStation {
 pub struct TrackMeta {
     pub id: TrackId,
     pub source: TrackSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
     pub file_name: String,
     pub title: String,
     pub artist: String,
@@ -165,6 +167,7 @@ pub struct Playable {
     pub title: String,
     pub artist: String,
     pub duration_ms: Option<u64>,
+    pub duration_override_ms: Option<u64>,
 }
 
 impl From<&TrackMeta> for Playable {
@@ -175,6 +178,7 @@ impl From<&TrackMeta> for Playable {
             title: m.title.clone(),
             artist: m.artist.clone(),
             duration_ms: m.duration_ms,
+            duration_override_ms: None,
         }
     }
 }
