@@ -13,39 +13,6 @@
 
 Если папка с `music.exe` уже добавлена в `PATH`, запускай плеер командой `music` из любой папки.
 
-## Быстрое обновление уже установленного плеера
-
-Если команда `music` уже работает в PowerShell, закрой плеер и вставь весь блок. Он установит сборку `fork-v0.5.0.1`, проверит SHA-256 и сохранит предыдущий EXE рядом с новым.
-
-```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $music = (Get-Command music.exe -CommandType Application).Source
-    if ((& $music --version) -notmatch '^music-cli ') {
-        throw 'В PATH найден другой music.exe.'
-    }
-
-    $download = "$music.$([guid]::NewGuid().ToString('N')).new"
-    $backup = "$music.before-fork-$(Get-Date -Format yyyyMMdd-HHmmssfff).bak"
-    try {
-        $url = 'https://github.com/julyextra/music-cli/releases/download/fork-v0.5.0.1/music.exe'
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $download
-        $expected = '3e64f956247fe66139f7f16d5234ddf76c3845c5a772dfb7e2378e1fcfb601fe'
-        if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ne $expected) {
-            throw 'SHA-256 не совпал. Обновление остановлено.'
-        }
-
-        [IO.File]::Replace($download, $music, $backup)
-        "Готово. Копия старой версии: $backup"
-    }
-    finally {
-        Remove-Item -LiteralPath $download -ErrorAction SilentlyContinue
-    }
-}
-```
-
-После обновления запусти `music` снова.
-
 ## HD-обложки в Windows Terminal
 
 1. Установи Windows Terminal.
