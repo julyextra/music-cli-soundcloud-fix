@@ -4,7 +4,7 @@
 
 ## Установка на Windows x64
 
-1. Скачай [music.exe](https://github.com/julyextra/music-cli/releases/latest/download/music.exe). На [странице релиза](https://github.com/julyextra/music-cli/releases/latest) есть файл `SHA256SUMS` для проверки загрузки.
+1. Скачай [music.exe](https://github.com/julyextra/music-cli-soundcloud-fix/releases/latest/download/music.exe). На [странице релиза](https://github.com/julyextra/music-cli-soundcloud-fix/releases/latest) есть файл `SHA256SUMS` для проверки загрузки.
 2. Открой PowerShell в папке с файлом и запусти плеер.
 
    ```powershell
