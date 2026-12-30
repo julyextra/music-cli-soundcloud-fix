@@ -19,10 +19,10 @@
 
 ![Карточка SoundCloud в Discord с обложкой, исполнителем и прогрессом](assets/discord-activity.gif)
 
-1. Запусти настольный Discord и открой [Discord Developer Portal](https://discord.com/developers/applications).
-2. Создай приложение через **New Application** или выбери своё. В разделе **General Information** скопируй **Application ID**. Нужны только цифры. Токен бота и Client Secret не нужны.
-3. В плеере нажми **O** и найди раздел **Фоновое управление**. Выбери **Discord Application ID**, нажми **Enter**, вставь ID и снова нажми **Enter**.
-4. Включи **Discord Rich Presence**. Когда рядом с ID появится «подключено», включи трек и проверь профиль.
+1. Создать приложение тут [Discord Developer Portal](https://discord.com/developers/applications).
+2. Жмем **New Application** . В разделе **General Information** скопируем **Application ID**. Нужны только цифры. Токен бота и Client Secret не нужны.
+3. В плеере нажмем **O** и находим раздел **Фоновое управление**. Выбераем **Discord Application ID**, нажмем **Enter**, вставляем ID и снова **Enter**.
+4. Включаем **Discord Rich Presence**. Когда рядом с ID появится «подключено», включаем трек и проверяем профиль.
 
 Если видишь «Discord отклонил ID», проверь, что скопировал ID приложения. Если подключение есть, но друзья не видят статус, проверь настройки видимости активности в Discord. Чтобы перестать передавать сведения о музыке, отключи **Discord Rich Presence** в плеере.
 
