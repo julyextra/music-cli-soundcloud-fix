@@ -9,6 +9,34 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
+// One terminal row per item. Keep offsets absolute for mouse hit testing.
+pub(super) fn visible_rows(
+    len: usize,
+    selected: usize,
+    offset: usize,
+    height: u16,
+) -> std::ops::Range<usize> {
+    let count = usize::from(height).min(len);
+    if count == 0 {
+        return 0..0;
+    }
+    let selected = selected.min(len - 1);
+    let start = offset.clamp((selected + 1).saturating_sub(count), selected.min(len - count));
+    start..start + count
+}
+
+#[test]
+fn visible_rows_follow_selection_scroll_and_resize() {
+    assert_eq!(visible_rows(0, 0, 0, 10), 0..0);
+    assert_eq!(visible_rows(10, 4, 3, 0), 0..0);
+    assert_eq!(visible_rows(4, 2, 1, 10), 0..4);
+    assert_eq!(visible_rows(1500, 25, 0, 25), 1..26);
+    assert_eq!(visible_rows(1500, 1499, 0, 25), 1475..1500);
+    assert_eq!(visible_rows(1500, 0, 1475, 25), 0..25);
+    assert_eq!(visible_rows(1500, 1490, 1475, 50), 1450..1500);
+    assert_eq!(visible_rows(10, 1490, 1475, 5), 5..10);
+}
+
 pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     if app.active_tab == SourceTab::YouTube {
         super::ytm_view::draw(frame, app, area);

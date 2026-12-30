@@ -9,7 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap};
 
 const VK_BLUE: Color = Color::Rgb(74, 158, 255);
 
@@ -135,12 +135,12 @@ pub fn draw_vk_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             );
             return;
         }
-        let items: Vec<ListItem> = app
-            .vk
-            .playlists
-            .iter()
-            .enumerate()
-            .map(|(idx, pl)| {
+        let rows = super::list_pane::visible_rows(
+            app.vk.playlists.len(), app.vk.selected, app.vk.scroll, area.height,
+        );
+        let items: Vec<ListItem> = rows.clone()
+            .map(|idx| {
+                let pl = &app.vk.playlists[idx];
                 let is_sel = idx == app.vk.selected;
                 let suffix = format!("{} тр.", pl.track_count);
                 let title_w = area
@@ -163,11 +163,8 @@ pub fn draw_vk_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
                 ]))
             })
             .collect();
-        let mut state = ListState::default()
-            .with_selected(Some(app.vk.selected))
-            .with_offset(app.vk.scroll);
-        frame.render_stateful_widget(List::new(items), area, &mut state);
-        app.vk.scroll = state.offset();
+        frame.render_widget(List::new(items), area);
+        app.vk.scroll = rows.start;
         return;
     }
 
@@ -188,10 +185,12 @@ pub fn draw_vk_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         return;
     }
 
-    let items: Vec<ListItem> = tracks
-        .iter()
-        .enumerate()
-        .map(|(idx, track)| {
+    let rows = super::list_pane::visible_rows(
+        tracks.len(), app.vk.selected, app.vk.scroll, area.height,
+    );
+    let items: Vec<ListItem> = rows.clone()
+        .map(|idx| {
+            let track = &tracks[idx];
             let is_sel = idx == app.vk.selected;
             let is_playing = app.snapshot.track_id == Some(track.track_id());
             let dur = track
@@ -239,11 +238,8 @@ pub fn draw_vk_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             ]))
         })
         .collect();
-    let mut state = ListState::default()
-        .with_selected(Some(app.vk.selected))
-        .with_offset(app.vk.scroll);
-    frame.render_stateful_widget(List::new(items), area, &mut state);
-    app.vk.scroll = state.offset();
+    frame.render_widget(List::new(items), area);
+    app.vk.scroll = rows.start;
 }
 
 pub fn draw_vk_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {

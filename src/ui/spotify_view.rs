@@ -7,7 +7,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{List, ListItem, Paragraph, Wrap};
 
 const SP_GREEN: Color = Color::Rgb(30, 215, 96);
 
@@ -147,8 +147,13 @@ pub fn draw_spotify_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         return;
     }
 
-    let mut items = Vec::with_capacity(total);
-    for (idx, col) in app.spotify.page.collections.iter().enumerate() {
+    let rows = super::list_pane::visible_rows(
+        total, app.spotify.selected, app.spotify.scroll, area.height,
+    );
+    let mut items = Vec::with_capacity(rows.len());
+    let col_count = app.spotify.page.collections.len();
+    for idx in rows.start..rows.end.min(col_count) {
+        let col = &app.spotify.page.collections[idx];
         let is_sel = idx == app.spotify.selected;
         let kind = match col.kind {
             SpKind::Playlist => "Плейлист",
@@ -175,9 +180,8 @@ pub fn draw_spotify_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         ])));
     }
 
-    let col_count = app.spotify.page.collections.len();
-    for (i, track) in app.spotify.page.tracks.iter().enumerate() {
-        let idx = col_count + i;
+    for idx in rows.start.max(col_count)..rows.end {
+        let track = &app.spotify.page.tracks[idx - col_count];
         let is_sel = idx == app.spotify.selected;
         let is_playing = app.snapshot.track_id == Some(track.track_id());
         let dur = if track.duration_ms > 0 {
@@ -219,9 +223,6 @@ pub fn draw_spotify_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         ])));
     }
 
-    let mut state = ListState::default()
-        .with_selected(Some(app.spotify.selected))
-        .with_offset(app.spotify.scroll);
-    frame.render_stateful_widget(List::new(items), area, &mut state);
-    app.spotify.scroll = state.offset();
+    frame.render_widget(List::new(items), area);
+    app.spotify.scroll = rows.start;
 }

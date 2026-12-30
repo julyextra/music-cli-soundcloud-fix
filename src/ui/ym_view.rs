@@ -8,7 +8,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap};
 
 pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     if area.height == 0 || area.width == 0 {
@@ -105,12 +105,12 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             );
             return;
         }
-        let items: Vec<ListItem> = app
-            .ym
-            .playlists
-            .iter()
-            .enumerate()
-            .map(|(idx, pl)| {
+        let rows = super::list_pane::visible_rows(
+            app.ym.playlists.len(), app.ym.selected, app.ym.scroll, area.height,
+        );
+        let items: Vec<ListItem> = rows.clone()
+            .map(|idx| {
+                let pl = &app.ym.playlists[idx];
                 let is_sel = idx == app.ym.selected;
                 let count = format!("{} тр.", pl.track_count);
                 let title_w = area
@@ -135,11 +135,8 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
                 ]))
             })
             .collect();
-        let mut state = ListState::default()
-            .with_selected(Some(app.ym.selected))
-            .with_offset(app.ym.scroll);
-        frame.render_stateful_widget(List::new(items), area, &mut state);
-        app.ym.scroll = state.offset();
+        frame.render_widget(List::new(items), area);
+        app.ym.scroll = rows.start;
         return;
     }
 
@@ -167,10 +164,12 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     }
 
     let playing_id = app.queue.current().map(|entry| entry.track_id);
-    let items: Vec<ListItem> = tracks
-        .iter()
-        .enumerate()
-        .map(|(idx, track)| {
+    let rows = super::list_pane::visible_rows(
+        tracks.len(), app.ym.selected, app.ym.scroll, area.height,
+    );
+    let items: Vec<ListItem> = rows.clone()
+        .map(|idx| {
+            let track = &tracks[idx];
             let is_sel = idx == app.ym.selected;
             let is_playing = playing_id == Some(track.track_id());
             let dur = track
@@ -214,11 +213,8 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         })
         .collect();
 
-    let mut state = ListState::default()
-        .with_selected(Some(app.ym.selected))
-        .with_offset(app.ym.scroll);
-    frame.render_stateful_widget(List::new(items), area, &mut state);
-    app.ym.scroll = state.offset();
+    frame.render_widget(List::new(items), area);
+    app.ym.scroll = rows.start;
 }
 
 fn account_status_line(app: &App) -> Line<'static> {

@@ -8,7 +8,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap};
 
 pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     if area.height == 0 || area.width == 0 {
@@ -109,12 +109,12 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             );
             return;
         }
-        let items: Vec<ListItem> = app
-            .sc
-            .playlists
-            .iter()
-            .enumerate()
-            .map(|(idx, pl)| {
+        let rows = super::list_pane::visible_rows(
+            app.sc.playlists.len(), app.sc.selected, app.sc.scroll, area.height,
+        );
+        let items: Vec<ListItem> = rows.clone()
+            .map(|idx| {
+                let pl = &app.sc.playlists[idx];
                 let is_sel = idx == app.sc.selected;
                 let suffix = format!("{} · {} тр.", pl.author, pl.track_count);
                 let title_w = area
@@ -139,11 +139,8 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
                 ]))
             })
             .collect();
-        let mut state = ListState::default()
-            .with_selected(Some(app.sc.selected))
-            .with_offset(app.sc.scroll);
-        frame.render_stateful_widget(List::new(items), area, &mut state);
-        app.sc.scroll = state.offset();
+        frame.render_widget(List::new(items), area);
+        app.sc.scroll = rows.start;
         return;
     }
 
@@ -170,10 +167,12 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     }
 
     let playing_id = app.queue.current().map(|entry| entry.track_id);
-    let items: Vec<ListItem> = tracks
-        .iter()
-        .enumerate()
-        .map(|(idx, track)| {
+    let rows = super::list_pane::visible_rows(
+        tracks.len(), app.sc.selected, app.sc.scroll, area.height,
+    );
+    let items: Vec<ListItem> = rows.clone()
+        .map(|idx| {
+            let track = &tracks[idx];
             let is_sel = idx == app.sc.selected;
             let is_playing = playing_id == Some(track.track_id());
             let dur = track
@@ -215,11 +214,33 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         })
         .collect();
 
-    let mut state = ListState::default()
-        .with_selected(Some(app.sc.selected))
-        .with_offset(app.sc.scroll);
-    frame.render_stateful_widget(List::new(items), area, &mut state);
-    app.sc.scroll = state.offset();
+    frame.render_widget(List::new(items), area);
+    app.sc.scroll = rows.start;
+}
+
+#[test]
+fn visible_rows_preserve_soundcloud_selection_and_clicks() {
+    use crate::core::sc::model::ScTrackItem;
+    use crate::core::types::SourceTab;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let (mut app, _commands, _events) = App::for_test(Default::default());
+    app.active_tab = SourceTab::SoundCloud;
+    app.sc.section = ScSection::Likes;
+    app.sc.likes_tracks = (0..1500).map(|i| ScTrackItem {
+        id: i.to_string(), artist: "Artist".into(), title: format!("Track {i}"),
+        duration_ms: None, artwork_url: None, permalink_url: None,
+    }).collect();
+    app.sc.selected = 1499;
+    let mut terminal = Terminal::new(TestBackend::new(80, 27)).unwrap();
+    terminal.draw(|frame| draw_sc_list(frame, &mut app, frame.area())).unwrap();
+    assert_eq!(app.sc.scroll, 1475);
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(0, 26)].symbol(), "▸");
+    let line: String = (0..80).map(|x| buffer[(x, 26)].symbol()).collect();
+    assert!(line.contains("Track 1499"));
+    app.click_active_list_row(2);
+    assert_eq!(app.sc.selected, 1477);
 }
 
 fn account_status_line(app: &App) -> Line<'static> {
