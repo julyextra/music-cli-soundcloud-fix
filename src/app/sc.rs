@@ -31,6 +31,8 @@ pub struct ScState {
     pub likes_loaded: bool,
     pub likes_busy: bool,
     pub likes_req: Option<RequestId>,
+    likes_pages: std::collections::HashSet<String>,
+    likes_ids: std::collections::HashSet<String>,
 
     pub playlists: Vec<ScPlaylist>,
     pub playlists_loaded: bool,
@@ -50,11 +52,38 @@ pub struct ScState {
 }
 
 impl ScState {
+    fn reset_likes(&mut self) {
+        self.likes_req = None;
+        self.likes_busy = false;
+        self.likes_loaded = false;
+        self.likes_tracks.clear();
+        self.likes_pages.clear();
+        self.likes_ids.clear();
+    }
+
+    fn append_likes(&mut self, (tracks, next): crate::core::sc::api::LikesPage)
+        -> Result<Option<String>, String>
+    {
+        if self.likes_pages.is_empty() {
+            self.likes_tracks.clear();
+            self.likes_ids.clear();
+        }
+        for track in tracks {
+            if self.likes_ids.insert(track.id.clone()) {
+                self.likes_tracks.push(track);
+            }
+        }
+        if let Some(url) = &next && !self.likes_pages.insert(url.clone()) {
+            return Err("SoundCloud повторил страницу лайков. Нажми F5 для обновления".into());
+        }
+        Ok(next)
+    }
+
     pub fn is_busy(&self) -> bool {
         match self.section {
             ScSection::Search => self.search_busy,
             ScSection::Discover => self.discover_req.is_some() && self.discover_tracks.is_empty(),
-            ScSection::Likes => self.likes_busy,
+            ScSection::Likes => self.likes_busy && self.likes_tracks.is_empty(),
             ScSection::Playlists => {
                 if self.open_playlist.is_some() {
                     self.playlist_tracks_busy
@@ -290,9 +319,10 @@ impl App {
             return;
         }
         let request_id = self.alloc_req();
+        self.sc.likes_pages.clear();
         self.sc.likes_busy = true;
         self.sc.likes_req = Some(request_id);
-        let _ = self.sc_req_tx.send(ScRequest::LoadLikes { request_id });
+        let _ = self.sc_req_tx.send(ScRequest::LoadLikes { request_id, next: None });
     }
 
     fn request_sc_playlists(&mut self) {
@@ -430,6 +460,7 @@ impl App {
                 ScResponse::SignedIn(user) => {
                     self.reset_sc_discover();
                     let name = user.username.clone();
+                    self.sc.reset_likes();
                     self.sc.account = Some(user);
                     self.sc.auth_dialog = None;
                     self.sc.error = None;
@@ -444,8 +475,7 @@ impl App {
                 ScResponse::SignedOut => {
                     self.reset_sc_discover();
                     self.sc.account = None;
-                    self.sc.likes_tracks.clear();
-                    self.sc.likes_loaded = false;
+                    self.sc.reset_likes();
                     self.sc.playlists.clear();
                     self.sc.playlists_loaded = false;
                     self.sc.open_playlist = None;
@@ -521,18 +551,34 @@ impl App {
                     if self.sc.likes_req != Some(request_id) {
                         continue;
                     }
+                    let result = result.and_then(|page| self.sc.append_likes(page));
+                    if self.sc.section == ScSection::Likes {
+                        self.sc.clamp_selection();
+                    }
+                    let failure = match result {
+                        Ok(Some(next)) => {
+                            let request_id = self.alloc_req();
+                            self.sc.likes_req = Some(request_id);
+                            if self.sc_req_tx.send(ScRequest::LoadLikes {
+                                request_id, next: Some(next),
+                            }).is_ok() {
+                                continue;
+                            }
+                            Some("SoundCloud не отвечает".to_string())
+                        }
+                        Ok(None) => None,
+                        Err(err) => Some(err),
+                    };
                     self.sc.likes_busy = false;
-                    match result {
-                        Ok(tracks) => {
-                            self.sc.error = None;
-                            self.sc.likes_loaded = true;
-                            self.sc.likes_tracks = tracks;
-                            self.sc.clamp_selection();
-                        }
-                        Err(err) => {
+                    self.sc.likes_req = None;
+                    self.sc.likes_loaded = failure.is_none();
+                    self.sc.likes_pages.clear();
+                    self.sc.likes_ids.clear();
+                    if self.sc.section == ScSection::Likes && let Some(err) = failure {
+                        if self.sc.likes_tracks.is_empty() {
                             self.sc.error = Some(err.clone());
-                            self.set_status(err);
                         }
+                        self.set_status(format!("{err} · F5 обновить лайки"));
                     }
                 }
                 ScResponse::PlaylistsResults { request_id, result } => {
@@ -655,6 +701,23 @@ fn add_diverse_page(existing: &mut Vec<ScTrackItem>, page: Vec<ScTrackItem>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn likes_load_more_than_fifty_keep_order_and_stop_cycles() {
+        let item = |id: usize| ScTrackItem {
+            id: id.to_string(), artist: "A".into(), title: "Test".into(),
+            duration_ms: None, artwork_url: None, permalink_url: None,
+        };
+        let mut sc = ScState::default();
+        sc.append_likes(((0..48).map(item).collect(), Some("a".into()))).unwrap();
+        sc.append_likes(((47..97).map(item).collect(), Some("b".into()))).unwrap();
+        sc.append_likes(((97..120).map(item).collect(), None)).unwrap();
+        assert_eq!(sc.likes_tracks.len(), 120);
+        assert!(sc.likes_tracks.iter().enumerate().all(|(i, t)| t.id == i.to_string()));
+        assert!(sc.append_likes((vec![], Some("a".into()))).is_err());
+        sc.reset_likes();
+        assert!(sc.likes_tracks.is_empty());
+    }
 
     #[test]
     fn new_discover_page_deduplicates_and_interleaves_authors() {

@@ -31,6 +31,7 @@ pub enum ScRequest {
     },
     LoadLikes {
         request_id: RequestId,
+        next: Option<String>,
     },
     LoadUserPlaylists {
         request_id: RequestId,
@@ -70,7 +71,7 @@ pub enum ScResponse {
     },
     LikesResults {
         request_id: RequestId,
-        result: Result<Vec<ScTrackItem>, String>,
+        result: Result<super::api::LikesPage, String>,
     },
     PlaylistTracksResults {
         request_id: RequestId,
@@ -163,8 +164,8 @@ fn run_worker(config_dir: PathBuf, req_rx: Receiver<ScRequest>, res_tx: Sender<S
                 let result = api.search_playlists(&query);
                 let _ = res_tx.send(ScResponse::PlaylistsResults { request_id, result });
             }
-            ScRequest::LoadLikes { request_id } => {
-                let result = api.likes();
+            ScRequest::LoadLikes { request_id, next } => {
+                let result = api.likes(next.as_deref());
                 let _ = res_tx.send(ScResponse::LikesResults { request_id, result });
             }
             ScRequest::LoadUserPlaylists { request_id } => {

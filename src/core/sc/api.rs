@@ -301,9 +301,15 @@ impl ScApi {
         Ok(discover_page(&value))
     }
 
-    pub fn likes(&mut self) -> Result<Vec<ScTrackItem>, String> {
+    pub fn likes(&mut self, next: Option<&str>) -> Result<LikesPage, String> {
         if self.token.is_none() {
             return Err("Для лайков SoundCloud войди в аккаунт (нажми L)".into());
+        }
+        if let Some(href) = next {
+            if !trusted_api(href) {
+                return Err("Недоверенный адрес страницы лайков SoundCloud".into());
+            }
+            return likes_page(&self.get_json(href, &[], true)?);
         }
         let user_id = self.ensure_user_id()?;
         let limit = LIST_LIMIT.to_string();
@@ -312,10 +318,7 @@ impl ScApi {
             &[("limit", &limit), ("linked_partitioning", "1")],
             true,
         )?;
-        Ok(collection(&value)
-            .iter()
-            .filter_map(|entry| entry.get("track").and_then(parse_track))
-            .collect())
+        likes_page(&value)
     }
 
     pub fn user_playlists(&mut self) -> Result<Vec<ScPlaylist>, String> {
@@ -794,6 +797,40 @@ fn sanitize_id(id: &str) -> String {
     } else {
         cleaned
     }
+}
+
+pub type LikesPage = (Vec<ScTrackItem>, Option<String>);
+
+fn likes_page(value: &Value) -> Result<LikesPage, String> {
+    let entries = value["collection"].as_array()
+        .ok_or("Некорректная страница лайков SoundCloud")?;
+    let tracks = entries.iter().filter_map(|entry| {
+        entry.get("track").or_else(|| (entry["kind"] == "track").then_some(entry))
+            .and_then(parse_track)
+    }).collect();
+    let next = match &value["next_href"] {
+        Value::Null => None,
+        Value::String(url) if url.is_empty() => None,
+        Value::String(url) if trusted_api(url) => Some(url.clone()),
+        _ => return Err("Некорректная ссылка на следующую страницу лайков".into()),
+    };
+    Ok((tracks, next))
+}
+
+#[test]
+fn likes_preserve_cursor_even_when_a_page_has_only_playlists() {
+    let url = "https://api-v2.soundcloud.com/users/1/likes?cursor=a%2Bb";
+    let mut page = serde_json::json!({"collection":[{"playlist":{"id":7}}],"next_href":url});
+    let (tracks, next) = likes_page(&page).unwrap();
+    assert!(tracks.is_empty());
+    assert_eq!(next.as_deref(), Some(url));
+    page["next_href"] = "https://example.org/likes".into();
+    assert!(likes_page(&page).is_err());
+    let last = serde_json::json!({"collection":[{"track":{"id":7,"title":"A"}},
+        {"kind":"track","id":9,"title":"B"}],"next_href":null});
+    let (tracks, next) = likes_page(&last).unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert!(next.is_none());
 }
 
 pub type DiscoverPage = (Vec<ScTrackItem>, Option<String>);
