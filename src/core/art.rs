@@ -302,6 +302,7 @@ pub struct CoverTexture {
     pub pixels: Vec<[f32; 3]>,
     pub accent: [f32; 3],
     pub accent_secondary: [f32; 3],
+    pub theme_accent: Option<[f32; 3]>,
 }
 
 impl CoverTexture {
@@ -343,6 +344,7 @@ impl CoverTexture {
             pixels,
             accent,
             accent_secondary,
+            theme_accent: (!bright_colors.is_empty()).then_some(accent),
         }
     }
 
@@ -378,6 +380,7 @@ impl CoverTexture {
             pixels,
             accent: c1,
             accent_secondary: c2,
+            theme_accent: None,
         }
     }
 

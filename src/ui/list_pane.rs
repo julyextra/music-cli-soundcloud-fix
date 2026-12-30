@@ -297,14 +297,14 @@ fn draw_local_list(frame: &mut Frame, app: &mut App, area: Rect) {
                     Style::default()
                         .bg(Color::Rgb(28, 34, 46))
                         .fg(if is_playing {
-                            Color::Cyan
+                            super::theme_accent(app, Color::Cyan)
                         } else {
                             Color::White
                         })
                         .add_modifier(Modifier::BOLD)
                 } else if is_playing {
                     Style::default()
-                        .fg(Color::Cyan)
+                        .fg(super::theme_accent(app, Color::Cyan))
                         .add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(Color::Rgb(190, 198, 212))
@@ -426,7 +426,7 @@ fn draw_radio_list(frame: &mut Frame, app: &mut App, area: Rect) {
                     .fg(Color::White)
                     .add_modifier(Modifier::BOLD)
             } else if is_fav {
-                Style::default().fg(Color::Cyan)
+                Style::default().fg(super::theme_accent(app, Color::Cyan))
             } else {
                 Style::default().fg(Color::Rgb(190, 198, 212))
             };

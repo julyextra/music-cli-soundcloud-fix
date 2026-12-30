@@ -1,5 +1,5 @@
 use crate::core::diagnostics::redact;
-use crate::core::types::{PlaybackSnapshot, TrackMeta, TransportState};
+use crate::core::types::{PlaybackSnapshot, TrackMeta, TrackSource, TransportState};
 use crossbeam_channel::{Receiver, Sender, bounded};
 use regex::Regex;
 use serde_json::{Value, json};
@@ -19,34 +19,82 @@ const POLL: Duration = Duration::from_millis(100);
 struct Activity {
     title: String,
     artist: String,
-    album: String,
+    service: &'static str,
+    cover: Option<String>,
     start_ms: u64,
     duration_ms: Option<u64>,
 }
 
-impl Activity {
-    fn matches(&self, track: &TrackMeta, start_ms: u64, duration_ms: Option<u64>) -> bool {
-        self.title == track.title
-            && self.artist == track.artist
-            && self.album == track.album
-            && self.duration_ms == duration_ms
-            && self.start_ms.abs_diff(start_ms) < 1_500
+fn service(track: &TrackMeta) -> &'static str {
+    match &track.source {
+        TrackSource::Spotify { .. } => "Spotify",
+        TrackSource::LiveStream { .. } => "Радио",
+        _ if track.album == "SoundCloud" && track.file_name.starts_with("sc-") => "SoundCloud",
+        TrackSource::Local(_) => "Локальная музыка",
+        _ if track.file_name.starts_with("ym-") => "Яндекс Музыка",
+        _ if track.file_name.starts_with("vk_") => "VK Музыка",
+        _ if track.album == "YouTube Music" => "YouTube Music",
+        _ => "music-cli",
     }
+}
 
+fn icon(service: &str) -> Option<&'static str> {
+    Some(match service {
+        "SoundCloud" => "https://www.google.com/s2/favicons?domain=soundcloud.com&sz=128",
+        "Яндекс Музыка" => "https://music.yandex.ru/apple-touch-icon.png",
+        "VK Музыка" => "https://www.google.com/s2/favicons?domain=vk.com&sz=128",
+        "Spotify" => "https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png",
+        "YouTube Music" => "https://www.google.com/s2/favicons?domain=youtube.com&sz=128",
+        _ => return None,
+    })
+}
+
+fn raw_cover(track: &TrackMeta) -> Option<&str> {
+    match &track.source {
+        TrackSource::Spotify { cover_url, .. } | TrackSource::HttpVod { cover_url, .. } =>
+            cover_url.as_deref().or(track.cover_url.as_deref()),
+        TrackSource::Local(_) if service(track) == "SoundCloud" => track.cover_url.as_deref(),
+        _ => None,
+    }
+}
+
+// Never send stream URLs, credentials or signed query parameters to Discord.
+fn public_cover(raw: &str) -> Option<String> {
+    let mut url = url::Url::parse(raw).ok()?;
+    let host = url.host_str()?;
+    if url.scheme() != "https" || url.port().is_some() || !url.username().is_empty()
+        || url.password().is_some() || !["sndcdn.com","yandex.net","yandex.ru","ytimg.com",
+        "ggpht.com","scdn.co","spotifycdn.com","userapi.com","vkuserphoto.ru"]
+        .iter().any(|domain| host.strip_suffix(domain).is_some_and(|s| s.ends_with('.'))) {
+        return None;
+    }
+    url.set_query(None);
+    url.set_fragment(None);
+    (url.as_str().len() <= 256).then(|| url.into())
+}
+
+impl Activity {
     fn payload(&self) -> Value {
-        let details = safe_label(&self.title);
-        let state = [safe_label(&self.artist), safe_label(&self.album)]
-            .into_iter()
-            .filter(|label| !label.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let title = safe_label(&self.title);
+        let artist = safe_label(&self.artist);
+        let label = |s: &str| if s.chars().count() == 1 {format!("{s}\u{2800}")} else {s.to_owned()};
         let mut activity = json!({
             "type": 2,
-            "details": if details.is_empty() { "music-cli" } else { &details },
+            "status_display_type": 1,
+            "name": if artist.is_empty() { self.service } else { &artist },
+            "details": if title.is_empty() { self.service.to_owned() } else { label(&title) },
+            "state": if artist.is_empty() { self.service.to_owned() } else { label(&artist) },
             "timestamps": { "start": self.start_ms / 1000 },
         });
-        if !state.is_empty() {
-            activity["state"] = json!(state.chars().take(128).collect::<String>());
+        let logo = icon(self.service);
+        if let Some(image) = self.cover.as_deref().and_then(public_cover).as_deref().or(logo) {
+            activity["assets"] = json!({"large_image":image,"large_text":self.service});
+            if let Some(small) = logo.filter(|s| *s != image) {
+                activity["assets"]["small_image"] = json!(small);
+                activity["assets"]["small_text"] = json!(self.service);
+            }
+        } else if !artist.is_empty() {
+            activity["state"] = json!(format!("{artist} · {}", self.service).chars().take(128).collect::<String>());
         }
         if let Some(duration) = self.duration_ms {
             activity["timestamps"]["end"] = json!(self.start_ms.saturating_add(duration) / 1000);
@@ -74,6 +122,7 @@ fn safe_label(label: &str) -> String {
 struct State {
     client_id: Option<String>,
     activity: Option<Activity>,
+    status: &'static str,
 }
 
 struct Worker {
@@ -93,6 +142,10 @@ pub fn valid_client_id(id: &str) -> bool {
 }
 
 impl DiscordPresence {
+    pub fn status(&self) -> &'static str {
+        self.state.lock().unwrap().status
+    }
+
     pub fn configure(&mut self, enabled: bool, id: &str) {
         if enabled && valid_client_id(id) {
             if self.worker.is_none() {
@@ -110,7 +163,9 @@ impl DiscordPresence {
                     self.worker = Some(Worker { wake, done });
                 }
             }
-            self.state.lock().unwrap().client_id = Some(id.into());
+            let mut state = self.state.lock().unwrap();
+            state.status = "подключение…";
+            state.client_id = Some(id.into());
         } else {
             *self.state.lock().unwrap() = State::default();
         }
@@ -134,14 +189,17 @@ impl DiscordPresence {
             if state
                 .activity
                 .as_ref()
-                .is_some_and(|activity| activity.matches(track, start_ms, duration_ms))
+                .is_some_and(|activity| activity.title == track.title && activity.artist == track.artist
+                    && activity.service == service(track) && activity.cover.as_deref() == raw_cover(track)
+                    && activity.start_ms.abs_diff(start_ms) < 1500 && activity.duration_ms == duration_ms)
             {
                 return;
             }
             state.activity = Some(Activity {
                 title: track.title.clone(),
                 artist: track.artist.clone(),
-                album: track.album.clone(),
+                service: service(track),
+                cover: raw_cover(track).map(str::to_owned),
                 start_ms,
                 duration_ms,
             });
@@ -187,6 +245,17 @@ fn run_worker(state: &Mutex<State>, wake: &Receiver<()>) {
                     Some(session) => session.update(desired.activity.as_ref()),
                     None => Session::connect(id).map(|session| connection = Some(session)),
                 };
+                let status = match &result {
+                    Err(e) if e.kind() == io::ErrorKind::InvalidInput => "Discord отклонил ID",
+                    Err(_) => "нет связи с Discord",
+                    Ok(_) if connection.as_ref().is_some_and(|s| s.rejected) => "статус отклонён",
+                    Ok(_) if connection.as_ref().is_some_and(|s| s.ready) => "подключено",
+                    Ok(_) => "подключение…",
+                };
+                {
+                    let mut current = state.lock().unwrap();
+                    if current.client_id.as_ref() == Some(id) { current.status = status; }
+                }
                 if result.is_err() {
                     if connection.as_ref().is_some_and(|session| session.ready) {
                         backoff = Duration::from_secs(1);
@@ -228,6 +297,7 @@ struct Session {
     connected_at: Instant,
     ready: bool,
     input: Vec<u8>,
+    rejected: bool,
     published: Option<Activity>,
     nonce: u64,
 }
@@ -244,6 +314,7 @@ impl Session {
             connected_at: Instant::now(),
             ready: false,
             input: Vec::new(),
+            rejected: false,
             published: None,
             nonce: 0,
         })
@@ -268,7 +339,19 @@ impl Session {
                     self.ready = data["cmd"] == "DISPATCH" && data["evt"] == "READY";
                 }
                 PING => self.pipe.write_all(&encode_frame(PONG, &payload)?)?,
-                CLOSE => return Err(io::ErrorKind::ConnectionAborted.into()),
+                FRAME => {
+                    let data: Value = serde_json::from_slice(&payload)?;
+                    if data["cmd"] == "SET_ACTIVITY" && data["nonce"] == self.nonce.to_string() {
+                        self.rejected = data["evt"] == "ERROR";
+                    }
+                }
+                CLOSE => {
+                    let data: Value = serde_json::from_slice(&payload).unwrap_or_default();
+                    if !self.ready && (data["code"] == 4000 || data["code"] == 4007) {
+                        return Err(io::ErrorKind::InvalidInput.into());
+                    }
+                    return Err(io::ErrorKind::ConnectionAborted.into());
+                }
                 _ => {}
             }
         }
@@ -497,11 +580,19 @@ mod tests {
     }
 
     #[test]
+    fn discord_rejects_non_public_covers() {
+        for url in ["file:///C:/test.jpg","https://notsndcdn.com/test.jpg","https://user:pass@i1.sndcdn.com/test.jpg","https://127.0.0.1/test.jpg"] {
+            assert_eq!(public_cover(url),None);
+        }
+    }
+
+    #[test]
     fn activity_only_contains_safe_metadata_and_playback_timestamps() {
         let activity = Activity {
             title: "Song https://example.test/opaque-stream-path".into(),
             artist: "Artist".into(),
-            album: "Album token=private-value".into(),
+            service: "SoundCloud",
+            cover: Some("https://i1.sndcdn.com/art-t500x500.jpg?token=private-value".into()),
             start_ms: 1_700_000_000_250,
             duration_ms: Some(84_000),
         };
@@ -510,7 +601,13 @@ mod tests {
         assert_eq!(message["nonce"], "7");
         let payload = &message["args"]["activity"];
         assert_eq!(payload["details"], "Song [redacted]");
-        assert_eq!(payload["state"], "Artist · Album token=[redacted]");
+        assert_eq!(payload["state"], "Artist");
+        assert_eq!(payload["name"], "Artist");
+        assert_eq!(payload["type"], 2);
+        assert_eq!(payload["status_display_type"], 1);
+        assert_eq!(payload["assets"]["large_image"], "https://i1.sndcdn.com/art-t500x500.jpg");
+        assert_eq!(payload["assets"]["small_text"], "SoundCloud");
+        assert!(!message.to_string().contains("private-value"));
         assert_eq!(payload["timestamps"]["start"], 1_700_000_000_u64);
         assert_eq!(payload["timestamps"]["end"], 1_700_000_084_u64);
         assert!(!message.to_string().contains("opaque-stream-path"));
@@ -597,7 +694,7 @@ mod tests {
         let activity = Activity {
             title: "Test song".into(),
             artist: "Test artist".into(),
-            album: String::new(),
+            service: "Spotify", cover: None,
             start_ms: 100_000,
             duration_ms: None,
         };

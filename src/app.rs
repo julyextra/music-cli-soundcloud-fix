@@ -1476,6 +1476,11 @@ impl App {
         }
     }
 
+    pub fn toggle_cover_theme(&mut self) {
+        self.config.cover_theme = !self.config.cover_theme;
+        self.persist_config();
+    }
+
     pub fn toggle_icon_set(&mut self) {
         self.config.icon_set = self.config.icon_set.toggle();
         self.persist_config();
@@ -1607,6 +1612,10 @@ impl App {
         }
     }
 
+    pub fn discord_status(&self) -> &'static str {
+        self.discord.status()
+    }
+
     fn refresh_discord(&mut self) {
         self.discord.configure(
             self.config.discord_rpc_enabled,
@@ -1714,6 +1723,19 @@ mod tests {
             producer.try_push((sample, sample)).unwrap();
         }
         consumer
+    }
+
+    #[test]
+    fn cover_theme_defaults_off_and_persists_both_states() {
+        let config: AppConfig = serde_json::from_str("{}").unwrap();
+        assert!(!config.cover_theme);
+        let file = TestConfigFile::create(&config);
+        let (mut app, _, _) = App::for_test(config);
+        app.test_config = ConfigTestTarget::File(file.0.clone());
+        app.toggle_cover_theme();
+        assert!(file.read().cover_theme);
+        app.toggle_cover_theme();
+        assert!(!file.read().cover_theme);
     }
 
     #[test]

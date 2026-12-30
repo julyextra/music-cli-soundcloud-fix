@@ -212,7 +212,7 @@ pub fn draw_vk_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             let style = if track.unavailable {
                 Style::default().fg(Color::DarkGray)
             } else if is_playing {
-                Style::default().fg(VK_BLUE).add_modifier(Modifier::BOLD)
+                Style::default().fg(super::theme_accent(app, VK_BLUE)).add_modifier(Modifier::BOLD)
             } else if is_sel {
                 Style::default()
                     .fg(Color::Cyan)

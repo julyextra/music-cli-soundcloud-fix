@@ -30,6 +30,7 @@ pub enum SettingsAction {
     Visualizer,
     CoverMode,
     GlyphMode,
+    CoverTheme,
     Icons,
     GlobalHotkeys,
     Hotkey(HotkeyAction),
@@ -428,10 +429,12 @@ fn rows(app: &App) -> Vec<Row> {
     ));
     rows.push(Row::action(
         SettingsAction::DiscordClientId,
-        if valid_client_id(&app.config.discord_rpc_client_id) {
-            "Discord Application ID · задан"
+        if !valid_client_id(&app.config.discord_rpc_client_id) {
+            "Discord Application ID · ввести [Enter]".to_owned()
+        } else if app.config.discord_rpc_enabled {
+            format!("Discord Application ID · {} [Enter]", app.discord_status())
         } else {
-            "Discord Application ID · указать"
+            "Discord Application ID · изменить [Enter]".to_owned()
         },
     ));
     #[cfg(target_os = "linux")]
@@ -498,6 +501,10 @@ fn rows(app: &App) -> Vec<Row> {
         Row::action(
             SettingsAction::GlyphMode,
             format!("Палитра · {}", app.config.glyph_palette.display_name()),
+        ),
+        Row::action(
+            SettingsAction::CoverTheme,
+            format!("Тема по обложке · {}", enabled_label(app.config.cover_theme)),
         ),
         Row::action(
             SettingsAction::Icons,
@@ -621,6 +628,7 @@ pub fn activate(app: &mut App, action: SettingsAction) {
         SettingsAction::Visualizer => app.cycle_visualizer_mode(),
         SettingsAction::CoverMode => app.cycle_cover_mode(),
         SettingsAction::GlyphMode => app.cycle_glyph_palette(),
+        SettingsAction::CoverTheme => app.toggle_cover_theme(),
         SettingsAction::Icons => app.toggle_icon_set(),
         SettingsAction::GlobalHotkeys => app.toggle_global_hotkeys(),
         SettingsAction::Hotkey(_) | SettingsAction::DiscordClientId => {
@@ -752,7 +760,7 @@ pub fn draw_settings_overlay(frame: &mut Frame, app: &mut App, area: Rect) {
             SettingsAction::ScCacheLimit => ("Лимит кэша SoundCloud", "Размер в МиБ"),
             _ => (
                 "Discord Application ID",
-                "ID из Discord Developer Portal · пусто для сброса",
+                "Только цифры ID приложения · пусто для сброса",
             ),
         };
         let mut lines = vec![
@@ -828,7 +836,12 @@ pub fn draw_settings_overlay(frame: &mut Frame, app: &mut App, area: Rect) {
         let hover =
             matches!(hover, Some(HitAction::Settings(action)) if Some(action) == row.action_id());
         frame.render_widget(
-            Paragraph::new(row.label(focus)).style(row.style(hover, focus)),
+            Paragraph::new(row.label(focus)).style(if focus || row.active {
+                let style = row.style(hover, focus);
+                style.fg(super::theme_accent(app, style.fg.unwrap_or(Color::Gray)))
+            } else {
+                row.style(hover, focus)
+            }),
             rect,
         );
     }

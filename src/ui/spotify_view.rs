@@ -192,7 +192,7 @@ pub fn draw_spotify_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             .max(10);
         let fitted = fit_cells(&label, title_w).to_owned();
         let style = if is_playing {
-            Style::default().fg(SP_GREEN).add_modifier(Modifier::BOLD)
+            Style::default().fg(super::theme_accent(app, SP_GREEN)).add_modifier(Modifier::BOLD)
         } else if is_sel {
             Style::default()
                 .fg(Color::Cyan)

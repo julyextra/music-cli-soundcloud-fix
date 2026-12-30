@@ -195,7 +195,7 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             let text = fit_cells(&label, avail_w).to_owned();
             let style = if is_playing {
                 Style::default()
-                    .fg(Color::Cyan)
+                    .fg(super::theme_accent(app, Color::Cyan))
                     .add_modifier(Modifier::BOLD)
             } else if is_sel {
                 Style::default()

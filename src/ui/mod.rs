@@ -31,6 +31,23 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 
+fn theme_accent(app: &App, fallback: Color) -> Color {
+    if !app.config.cover_theme || app.compatibility_mode() {
+        return fallback;
+    }
+    let Some(accent) = app.cover.texture.theme_accent else {
+        return fallback;
+    };
+    let [r, g, b] = app.graphics.caps().background().map(u32::from);
+    let light = 299 * r + 587 * g + 114 * b > 140_000;
+    // Keep colored text legible even for deep blues or very bright covers.
+    let adjusted = accent.map(|channel| {
+        if light { channel * 0.13 } else { 0.24 + 0.76 * channel }
+    });
+    let rgb = crate::core::art::linear_to_rgb(adjusted);
+    Color::Rgb(rgb.r, rgb.g, rgb.b)
+}
+
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     app.hitboxes.begin_frame(area, app.has_modal());
@@ -147,6 +164,34 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     }
 }
 
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+    use crate::core::art::CoverTexture;
+    use std::sync::Arc;
+
+    #[test]
+    fn cover_theme_follows_artwork_and_respects_compatibility() {
+        let (mut app, _, _) = App::for_test(Default::default());
+        let set_cover = |app: &mut App, id, rgb| {
+            let image = image::RgbImage::from_pixel(8, 8, image::Rgb(rgb));
+            let texture = CoverTexture::from_image(id, &image.into());
+            app.cover.set_texture(Arc::new(texture), false);
+        };
+        set_cover(&mut app, 1, [255, 0, 0]);
+        assert_eq!(theme_accent(&app, Color::Cyan), Color::Cyan);
+        settings::activate(&mut app, settings::SettingsAction::CoverTheme);
+        assert!(matches!(theme_accent(&app, Color::Cyan), Color::Rgb(r, _, b) if r > b));
+        set_cover(&mut app, 2, [0, 0, 255]);
+        assert!(matches!(theme_accent(&app, Color::Cyan), Color::Rgb(r, _, b) if b > r));
+        app.config.compatibility_mode = true;
+        assert_eq!(theme_accent(&app, Color::Cyan), Color::Cyan);
+        app.config.compatibility_mode = false;
+        set_cover(&mut app, 3, [0, 0, 0]);
+        assert_eq!(theme_accent(&app, Color::Cyan), Color::Cyan);
+    }
+}
+
 fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
     let dim = Style::new().fg(Color::Rgb(150, 161, 181));
     let tabs = [
@@ -183,7 +228,7 @@ fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
         let rect = Rect::new(x, area.y, icons::cells(label), 1).intersection(area);
         let style = if app.active_tab == tab {
             Style::new()
-                .fg(Color::White)
+                .fg(theme_accent(app, Color::White))
                 .add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
         } else {
             dim

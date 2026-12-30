@@ -640,11 +640,11 @@ fn draw_zen_transport(frame: &mut Frame, app: &mut App, area: Rect) {
         };
         let knob = ((bar_w.saturating_sub(1)) as f64 * ratio).round() as usize;
         let line = Line::from(vec![
-            Span::styled("━".repeat(knob), Style::default().fg(Color::White)),
+            Span::styled("━".repeat(knob), Style::default().fg(super::theme_accent(app, Color::White))),
             Span::styled(
                 "●",
                 Style::default()
-                    .fg(Color::Cyan)
+                    .fg(super::theme_accent(app, Color::Cyan))
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled(

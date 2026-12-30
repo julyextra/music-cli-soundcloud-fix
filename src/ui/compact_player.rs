@@ -70,7 +70,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     } else {
         frame.render_widget(
             Paragraph::new(" ♪ ")
-                .style(Style::new().fg(Color::LightRed).bg(Color::Rgb(65, 34, 50))),
+                .style(Style::new().fg(super::theme_accent(app, Color::LightRed)).bg(Color::Rgb(65, 34, 50))),
             cols[0],
         );
     }
@@ -126,7 +126,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     });
     frame.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled("━".repeat(filled), Style::new().fg(Color::LightRed)),
+            Span::styled("━".repeat(filled), Style::new().fg(super::theme_accent(app, Color::LightRed))),
             Span::styled("─".repeat(width - filled), muted),
         ])),
         progress,

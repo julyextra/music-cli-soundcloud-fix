@@ -47,7 +47,7 @@ fn draw_track_info(frame: &mut Frame, app: &App, artist_area: Rect, title_area: 
     frame.render_widget(
         Paragraph::new(Line::from(Span::styled(
             fit_cells(artist, artist_area.width),
-            Style::default().fg(Color::Rgb(135, 145, 165)),
+            Style::default().fg(super::theme_accent(app, Color::Rgb(135, 145, 165))),
         )))
         .alignment(Alignment::Center),
         artist_area,
@@ -188,7 +188,7 @@ pub fn draw_aux_controls(frame: &mut Frame, app: &mut App, aux_area: Rect, icons
 
     let dim = Style::default().fg(Color::Rgb(85, 92, 108));
     let active = Style::default()
-        .fg(Color::Cyan)
+        .fg(super::theme_accent(app, Color::Cyan))
         .add_modifier(Modifier::BOLD);
 
     let shuf_style = if app.config.shuffle { active } else { dim };
@@ -255,11 +255,11 @@ fn draw_progress(frame: &mut Frame, app: &mut App, area: Rect) {
     let rest = "─".repeat(bar_w.saturating_sub(knob + 1));
 
     let line = Line::from(vec![
-        Span::styled(filled, Style::default().fg(Color::White)),
+        Span::styled(filled, Style::default().fg(super::theme_accent(app, Color::White))),
         Span::styled(
             "●",
             Style::default()
-                .fg(Color::Cyan)
+                .fg(super::theme_accent(app, Color::Cyan))
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(rest, Style::default().fg(Color::Rgb(55, 62, 76))),
